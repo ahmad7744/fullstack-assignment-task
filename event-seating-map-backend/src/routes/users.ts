@@ -31,6 +31,7 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
     const responseTime = Date.now() - startTime;
     console.log(`[Users] Cache HIT for user ${id} (${responseTime}ms)`);
     
+    res.setHeader('X-Cache-Status', 'HIT');
     res.json({
       data: cachedUser,
       meta: {
@@ -66,6 +67,7 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
       userCache.set(cacheKey, user);
     }
 
+    res.setHeader('X-Cache-Status', 'MISS');
     res.json({
       data: user,
       meta: {

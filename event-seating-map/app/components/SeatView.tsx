@@ -3,6 +3,7 @@
 import React, { memo, useCallback } from 'react';
 import type { Seat, SeatStatus } from '../types/venue';
 import { useSelection } from '../contexts/SelectionContext';
+import { useTheme } from '../contexts/ThemeContext';
 import { getTierInfo } from '../utils/price';
 
 interface SeatViewProps {
@@ -13,12 +14,20 @@ interface SeatViewProps {
   onFocus?: (seat: Seat) => void;
 }
 
-/**
- * Get color for a seat based on its status and price tier
- */
-function getSeatColor(status: SeatStatus, priceTier: number, isSelected: boolean): string {
+const HEAT_MAP_COLORS: Record<number, string> = {
+  1: '#22c55e',
+  2: '#eab308',
+  3: '#ef4444',
+};
+
+function getSeatColor(
+  status: SeatStatus,
+  priceTier: number,
+  isSelected: boolean,
+  heatMapEnabled: boolean
+): string {
   if (isSelected) {
-    return '#fbbf24'; // Yellow for selected
+    return '#fbbf24';
   }
   
   if (status !== 'available') {
@@ -31,14 +40,14 @@ function getSeatColor(status: SeatStatus, priceTier: number, isSelected: boolean
     return statusColors[status];
   }
   
-  // Available seats colored by price tier
+  if (heatMapEnabled) {
+    return HEAT_MAP_COLORS[priceTier] || HEAT_MAP_COLORS[1];
+  }
+  
   const tierInfo = getTierInfo(priceTier);
   return tierInfo.color;
 }
 
-/**
- * Individual seat component - memoized for performance
- */
 function SeatViewComponent({
   seat,
   sectionId,
@@ -47,6 +56,7 @@ function SeatViewComponent({
   onFocus,
 }: SeatViewProps) {
   const { toggleSeat, isSelected, canSelect } = useSelection();
+  const { heatMapEnabled } = useTheme();
   const selected = isSelected(seat.id);
   const isAvailable = seat.status === 'available';
   const canInteract = isAvailable && (canSelect || selected);
@@ -68,9 +78,8 @@ function SeatViewComponent({
   }, [seat, onFocus]);
 
   const tierInfo = getTierInfo(seat.priceTier);
-  const color = getSeatColor(seat.status, seat.priceTier, selected);
+  const color = getSeatColor(seat.status, seat.priceTier, selected, heatMapEnabled);
   
-  // Build accessible label
   const ariaLabel = `Section ${sectionId}, Row ${rowIndex}, Seat ${seat.col}, $${tierInfo.price}, ${seat.status}${selected ? ', selected' : ''}`;
 
   return (
@@ -99,11 +108,7 @@ function SeatViewComponent({
   );
 }
 
-/**
- * Memoized seat component with custom comparison for performance
- */
 export const SeatView = memo(SeatViewComponent, (prevProps, nextProps) => {
-  // Only re-render if these props change
   return (
     prevProps.seat.id === nextProps.seat.id &&
     prevProps.seat.status === nextProps.seat.status

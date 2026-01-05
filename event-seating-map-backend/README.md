@@ -103,6 +103,31 @@ Returns cache and queue statistics.
 }
 ```
 
+### GET /metrics
+
+Returns detailed performance metrics.
+
+```json
+{
+  "totalRequests": 100,
+  "successfulRequests": 98,
+  "failedRequests": 2,
+  "averageResponseTimeMs": 45.2,
+  "p95ResponseTimeMs": 210,
+  "p99ResponseTimeMs": 250,
+  "requestsPerMinute": 15.5,
+  "errorRate": "2.00%",
+  "cacheHitRate": "85.50%",
+  "pathMetrics": {
+    "/users/1": {
+      "count": 50,
+      "avgResponseTimeMs": 4.5,
+      "errorCount": 0
+    }
+  }
+}
+```
+
 ### GET /health
 
 Health check endpoint.

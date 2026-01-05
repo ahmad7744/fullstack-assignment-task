@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useVenue } from '../hooks/useVenue';
+import { useTouchGestures } from '../hooks/useTouchGestures';
 import { SectionView } from './SectionView';
 import type { Seat } from '../types/venue';
 
@@ -9,35 +10,47 @@ interface SeatingMapProps {
   onSeatFocus?: (seat: Seat, sectionId: string, sectionLabel: string, rowIndex: number) => void;
 }
 
-/**
- * Main seating map component with SVG rendering
- */
 export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
   const { venue, loading, error, allSeats } = useVenue();
-  const [scale, setScale] = useState(1);
-  const [position, setPosition] = useState({ x: 0, y: 0 });
+  const [mouseScale, setMouseScale] = useState(1);
+  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Handle zoom with mouse wheel
+  const {
+    scale: touchScale,
+    position: touchPosition,
+    handlers: touchHandlers,
+    setScale: setTouchScale,
+    setPosition: setTouchPosition,
+    resetView: resetTouchView,
+  } = useTouchGestures({ minScale: 0.5, maxScale: 4 });
+
+  useEffect(() => {
+    setIsTouchDevice('ontouchstart' in window);
+  }, []);
+
+  const scale = isTouchDevice ? touchScale : mouseScale;
+  const position = isTouchDevice ? touchPosition : mousePosition;
+
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
     const delta = e.deltaY > 0 ? 0.9 : 1.1;
-    setScale(prev => Math.min(Math.max(prev * delta, 0.5), 4));
+    setMouseScale(prev => Math.min(Math.max(prev * delta, 0.5), 4));
   }, []);
 
-  // Pan controls
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    if (e.button === 0) { // Left click only
+    if (e.button === 0) {
       setIsDragging(true);
-      setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
+      setDragStart({ x: e.clientX - mousePosition.x, y: e.clientY - mousePosition.y });
     }
-  }, [position]);
+  }, [mousePosition]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (isDragging) {
-      setPosition({
+      setMousePosition({
         x: e.clientX - dragStart.x,
         y: e.clientY - dragStart.y,
       });
@@ -48,7 +61,6 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
     setIsDragging(false);
   }, []);
 
-  // Handle seat focus for details panel
   const handleSeatFocus = useCallback((seat: Seat) => {
     const seatInfo = allSeats.get(seat.id);
     if (seatInfo && onSeatFocus) {
@@ -56,21 +68,31 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
     }
   }, [allSeats, onSeatFocus]);
 
-  // Zoom controls
   const zoomIn = useCallback(() => {
-    setScale(prev => Math.min(prev * 1.2, 4));
-  }, []);
+    if (isTouchDevice) {
+      setTouchScale(touchScale * 1.2);
+    } else {
+      setMouseScale(prev => Math.min(prev * 1.2, 4));
+    }
+  }, [isTouchDevice, touchScale, setTouchScale]);
 
   const zoomOut = useCallback(() => {
-    setScale(prev => Math.max(prev * 0.8, 0.5));
-  }, []);
+    if (isTouchDevice) {
+      setTouchScale(touchScale * 0.8);
+    } else {
+      setMouseScale(prev => Math.max(prev * 0.8, 0.5));
+    }
+  }, [isTouchDevice, touchScale, setTouchScale]);
 
   const resetView = useCallback(() => {
-    setScale(1);
-    setPosition({ x: 0, y: 0 });
-  }, []);
+    if (isTouchDevice) {
+      resetTouchView();
+    } else {
+      setMouseScale(1);
+      setMousePosition({ x: 0, y: 0 });
+    }
+  }, [isTouchDevice, resetTouchView]);
 
-  // Keyboard zoom controls
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === '+' || e.key === '=') {
@@ -114,7 +136,6 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
 
   return (
     <div className="relative h-full overflow-hidden bg-zinc-100 dark:bg-zinc-900 rounded-lg">
-      {/* Venue title */}
       <div className="absolute top-4 left-4 z-10 bg-white/90 dark:bg-zinc-800/90 backdrop-blur px-4 py-2 rounded-lg shadow">
         <h2 className="font-bold text-lg text-zinc-900 dark:text-white">{venue.name}</h2>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -122,7 +143,6 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
         </p>
       </div>
 
-      {/* Zoom controls */}
       <div className="absolute top-4 right-4 z-10 flex flex-col gap-1">
         <button
           onClick={zoomIn}
@@ -153,20 +173,21 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
         </button>
       </div>
 
-      {/* Zoom level indicator */}
       <div className="absolute bottom-4 right-4 z-10 bg-white/90 dark:bg-zinc-800/90 backdrop-blur px-3 py-1 rounded-full shadow text-sm text-zinc-600 dark:text-zinc-400">
         {Math.round(scale * 100)}%
       </div>
 
-      {/* SVG container */}
       <div
         ref={containerRef}
-        className="w-full h-full cursor-grab active:cursor-grabbing"
+        className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
         onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
+        onTouchStart={touchHandlers.onTouchStart}
+        onTouchMove={touchHandlers.onTouchMove}
+        onTouchEnd={touchHandlers.onTouchEnd}
       >
         <svg
           width="100%"
@@ -181,7 +202,6 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
           role="application"
           aria-label="Interactive seating map"
         >
-          {/* Stage/Screen */}
           <rect
             x={venue.map.width / 2 - 150}
             y={180}
@@ -203,7 +223,6 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
             STAGE
           </text>
 
-          {/* Gradient definitions */}
           <defs>
             <linearGradient id="stageGradient" x1="0%" y1="0%" x2="0%" y2="100%">
               <stop offset="0%" stopColor="#4b5563" />
@@ -211,7 +230,6 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
             </linearGradient>
           </defs>
 
-          {/* Sections */}
           {venue.sections.map((section) => (
             <SectionView
               key={section.id}
@@ -222,9 +240,8 @@ export function SeatingMap({ onSeatFocus }: SeatingMapProps) {
         </svg>
       </div>
 
-      {/* Instructions */}
       <div className="absolute bottom-4 left-4 z-10 bg-white/90 dark:bg-zinc-800/90 backdrop-blur px-3 py-2 rounded-lg shadow text-xs text-zinc-600 dark:text-zinc-400">
-        <p>Scroll to zoom • Drag to pan • Click seat to select</p>
+        <p>{isTouchDevice ? 'Pinch to zoom • Drag to pan' : 'Scroll to zoom • Drag to pan'} • Click seat to select</p>
       </div>
     </div>
   );

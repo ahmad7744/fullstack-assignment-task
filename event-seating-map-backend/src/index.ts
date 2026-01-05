@@ -2,6 +2,8 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import userRoutes, { userCache, requestQueue } from './routes/users';
 import { rateLimiterMiddleware } from './middleware/rateLimiter';
+import { metricsMiddleware } from './middleware/metricsMiddleware';
+import { metricsCollector } from './monitoring/metricsCollector';
 import { errorHandler } from './middleware/errorHandler';
 
 const app = express();
@@ -16,6 +18,9 @@ app.set('trust proxy', 1);
 
 // Rate limiting middleware (applied to all routes)
 app.use(rateLimiterMiddleware);
+
+// Metrics middleware (tracks all requests)
+app.use(metricsMiddleware);
 
 // Routes
 app.use('/users', userRoutes);
@@ -45,6 +50,14 @@ app.get('/stats', (req: Request, res: Response): void => {
       memoryUsage: process.memoryUsage(),
     },
   });
+});
+
+/**
+ * GET /metrics
+ * Returns detailed performance metrics
+ */
+app.get('/metrics', (req: Request, res: Response): void => {
+  res.json(metricsCollector.getAggregatedMetrics());
 });
 
 /**
